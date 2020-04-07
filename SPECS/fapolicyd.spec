@@ -1,7 +1,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 0.8.10
-Release: 3%{?dist}.1
+Release: 3%{?dist}.3
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -92,6 +92,12 @@ getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{nam
 %{python3_sitelib}/dnf-plugins/__pycache__/%{name}-dnf-plugin.*.pyc
 
 %changelog
+* Tue Mar 03 2020 Radovan Sroka <rsroka@redhat.com> - 0.8.10-3.3
+RHEL 8.1.0.Z
+- fixed typo in dracut rule
+- changed default fapolicyd.rules
+Resolves: rhbz#1809844
+
 * Mon Jan 20 2020 Radovan Sroka <rsroka@redhat.com> - 0.8.10-3.1
 RHEL 8.1.Z
 - fixed: fapolicyd blocks dracut from generating initramfs
