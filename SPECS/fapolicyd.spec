@@ -1,7 +1,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 0.8.10
-Release: 3%{?dist}.3
+Version: 0.9.1
+Release: 4%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -10,23 +10,14 @@ BuildRequires: autoconf automake make gcc libtool
 BuildRequires: systemd-devel libgcrypt-devel rpm-devel file-devel
 BuildRequires: libcap-ng-devel libseccomp-devel lmdb-devel
 BuildRequires: python3-devel
+BuildRequires: python2-devel
 Requires(pre): shadow-utils
 Requires(post): systemd-units
 Requires(preun): systemd-units
 Requires(postun): systemd-units
 
-# Convert hashes to lowercase like sha256sum outputs
-Patch1: fapolicyd-hash.patch
-
-# Removed stdout output for dnf plugin
-# 1721496 - Stop littering STDOUT output for dnf plugin in fapolicyd
-Patch2: fapolicyd-dnf-output.patch
-
-# Added missing manpage for fapolicyd-cli
-Patch3: fapolicyd-manpage.patch
-
-# Allow dracut in fapolicyd.rules
-Patch4: fapolicyd-dracut.patch
+Patch1: fapolicyd-rules.patch
+Patch2: fapolicyd-elf-parser.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -34,13 +25,17 @@ to decide file access rights. Applications that are known via a reputation
 source are allowed access while unknown applications are not. The daemon
 makes use of the kernel's fanotify interface to determine file access rights.
 
+
 %prep
 %setup -q
 
-%patch1 -p1 -b .hash
-%patch2 -p1 -b .dnf-output
-%patch3 -p1 -b .manpage
-%patch4 -p1 -b .dracut
+%patch1 -p1 -F3
+%patch2 -p1 -b .elf-parser
+
+# generate rules for python
+sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules
+sed -i "s/%python3_path%/`readlink -f %{__python3} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules
+sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-2\.*.so' | sed 's/\//\\\\\//g'`/g" init/%{name}.rules
 
 %build
 ./autogen.sh
@@ -73,7 +68,6 @@ getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{nam
 %license COPYING
 %attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.rules
-%config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.mounts
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.conf
 %attr(644,root,root) %{_unitdir}/%{name}.service
 %attr(644,root,root) %{_tmpfilesdir}/%{name}.conf
@@ -92,17 +86,34 @@ getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{nam
 %{python3_sitelib}/dnf-plugins/__pycache__/%{name}-dnf-plugin.*.pyc
 
 %changelog
-* Tue Mar 03 2020 Radovan Sroka <rsroka@redhat.com> - 0.8.10-3.3
-RHEL 8.1.0.Z
-- fixed typo in dracut rule
-- changed default fapolicyd.rules
-Resolves: rhbz#1809844
+* Tue Mar 03 2020 Radovan Sroka <rsroka@redhat.com> - 0.9.1-4
+RHEL 8.2 ERRATUM
+- fixed possible heap buffer overflow in elf parser
+Resolves: rhbz#1807912
 
-* Mon Jan 20 2020 Radovan Sroka <rsroka@redhat.com> - 0.8.10-3.1
-RHEL 8.1.Z
-- fixed: fapolicyd blocks dracut from generating initramfs
-- changed default fapolicyd.rules
-Resolves: rhbz#1791856
+* Tue Feb 11 2020 Radovan Sroka <rsroka@redhat.com> - 0.9.1-3
+RHEL 8.2 ERRATUM
+- fixed build time python interpreter detection (spec)
+- added python2-devel as a BuildRequires (spec)
+- allow running bash scripts in home directories
+Resolves: rhbz#1801872
+
+* Wed Nov 20 2019 Radovan Sroka <rsroka@redhat.com> - 0.9.1-2
+RHEL 8.2 ERRATUM
+- rebase to v0.9.1
+- updated default configuration with new syntax
+- removed daemon mounts configuration
+Resolves: rhbz#1759895
+- default fapolicyd policy prevents Ansible from running
+- added ansible rule to default ruleset
+Resolves: rhbz#1746464
+- suspicious logs on service start
+Resolves: rhbz#1747494
+- fapolicyd blocks dracut from generating initramfs
+- added dracut rule to default configuration
+Resolves: rhbz#1757736
+- fapolicyd fails to identify perl interpreter
+Resolves: rhbz#1765039
 
 * Wed Jul 24 2019 Radovan Sroka <rsroka@redhat.com> - 0.8.10-3
 - added missing manpage for fapolicyd-cli
