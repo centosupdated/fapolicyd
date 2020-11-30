@@ -6,7 +6,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.0
-Release: 3%{?dist}.2
+Release: 3%{?dist}.3
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -38,7 +38,7 @@ Patch10: fapolicyd-cli-big-buffer.patch
 Patch11: fapolicyd-get-line.patch
 Patch12: fapolicyd-man-page-trust.patch
 
-Patch13: fapolicyd-rules-root.patch
+Patch13: fapolicyd-deleted-suffix.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -66,7 +66,6 @@ Requires(post): policycoreutils-python-utils
 %else
 Requires(post): policycoreutils-python
 %endif
-
 
 
 %description    selinux
@@ -98,9 +97,8 @@ sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-2\.*.so' | sed 's/\//
 %patch11 -p1 -b .get-line
 %patch12 -p1 -b .man-page-trust
 
-
 # zstream
-%patch13 -p1 -b .root
+%patch13 -p1 -b .deleted
 
 %build
 ./autogen.sh
@@ -141,33 +139,34 @@ find %{buildroot} \( -name '*.la' -o -name '*.a' \) -exec rm -f {} ';'
 %pre
 getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{name} -s /sbin/nologin -c "Application Whitelisting Daemon" %{name}
 
-%pretrans
-c=/etc/fapolicyd/fapolicyd.rules
-if test -e $c; then
-  cat $c | grep -Em1 '^allow' | grep -q 'uid=0 : all' || {
-    if systemctl is-active fapolicyd &> dev/null; then
-      tmp=`mktemp`
-      rpm -qV fapolicyd | grep -q $c || touch /tmp/fapolicyd-cleanup
-      cat $c > $tmp
-      echo "allow perm=any uid=0 : all" > $c
-      cat $tmp >> $c
-      rm -f $tmp
-      systemctl restart fapolicyd
+%pretrans -p <lua>
+if posix.access("/run/fapolicyd.pid", "f") then
+  os.execute([[
+    c=/etc/fapolicyd/fapolicyd.rules
+    release=/etc/redhat-release
+    rule="allow perm=any uid=0 : all"
+    if test -e $release; then
+       if grep -q '8.1' $release; then
+          rule="allow uid=0 all"
+       fi
     fi
-  }
-fi
 
+    if test -e $c; then
+       if systemctl is-active fapolicyd &> /dev/null; then
+          tmp=`mktemp`
+          cat $c > $tmp
+          echo "$rule" > $c
+          cat $tmp >> $c
+          systemctl restart fapolicyd || true
+          cat $tmp > $c
+          rm -f $tmp
+        fi
+    fi
+    ]])
+end
 
 %post
 %systemd_post %{name}.service
-c=/etc/fapolicyd/fapolicyd.rules
-if test -e /tmp/fapolicyd-cleanup; then
-  cat ${c}.rpmnew > $c
-  touch -d "`stat -c %y ${c}.rpmnew`" $c
-  rm -f /tmp/fapolicyd-cleanup ${c}.rpmnew
-  systemctl restart fapolicyd
-fi
-
 
 %preun
 %systemd_preun %{name}.service
@@ -220,6 +219,10 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
+* Fri Nov 13 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.3
+RHEL 8.3.Z ERRATUM
+Resolves: rhbz#1897090
+
 * Fri Nov 06 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.2
 RHEL 8.3.Z ERRATUM
 - selinux requires inlined
