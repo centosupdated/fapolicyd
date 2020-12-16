@@ -6,7 +6,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.0
-Release: 3%{?dist}
+Release: 3%{?dist}.4
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -19,6 +19,7 @@ BuildRequires: libcap-ng-devel libseccomp-devel lmdb-devel
 BuildRequires: python3-devel
 BuildRequires: python2-devel
 Recommends: %{name}-selinux
+
 Requires(pre): shadow-utils
 Requires(post): systemd-units
 Requires(preun): systemd-units
@@ -38,6 +39,13 @@ Patch10: fapolicyd-cli-big-buffer.patch
 Patch11: fapolicyd-get-line.patch
 Patch12: fapolicyd-man-page-trust.patch
 
+Patch13: fapolicyd-deleted-suffix.patch
+Patch14: fapolicyd-java1.patch
+Patch15: fapolicyd-java2.patch
+Patch16: fapolicyd-java3.patch
+Patch17: fapolicyd-java4.patch
+Patch18: fapolicyd-java5.patch
+
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
 to decide file access rights. Applications that are known via a reputation
@@ -51,7 +59,20 @@ Requires:       %{name} = %{version}-%{release}
 BuildRequires:  selinux-policy
 BuildRequires:  selinux-policy-devel
 BuildArch: noarch
-%{?selinux_requires}
+#%%{?selinux_requires}
+Requires: selinux-policy >= 3.14.3-54.el8
+BuildRequires: pkgconfig(systemd)
+BuildRequires: selinux-policy
+BuildRequires: selinux-policy-devel
+Requires(post): selinux-policy-base >= 3.14.3-54.el8
+Requires(post): libselinux-utils
+Requires(post): policycoreutils
+%if 032 || 0 > 7
+Requires(post): policycoreutils-python-utils
+%else
+Requires(post): policycoreutils-python
+%endif
+
 
 %description    selinux
 The %{name}-selinux package contains selinux policy for the %{name} daemon.
@@ -81,6 +102,14 @@ sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-2\.*.so' | sed 's/\//
 %patch10 -p1 -b .cli-big-buffer
 %patch11 -p1 -b .get-line
 %patch12 -p1 -b .man-page-trust
+
+# zstream
+%patch13 -p1 -b .deleted
+%patch14 -p1
+%patch15 -p1
+%patch16 -p1
+%patch17 -p1
+%patch18 -p1
 
 %build
 ./autogen.sh
@@ -120,6 +149,32 @@ find %{buildroot} \( -name '*.la' -o -name '*.a' \) -exec rm -f {} ';'
 
 %pre
 getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{name} -s /sbin/nologin -c "Application Whitelisting Daemon" %{name}
+
+%pretrans -p <lua>
+if posix.access("/run/fapolicyd.pid", "f") then
+  os.execute([[
+    c=/etc/fapolicyd/fapolicyd.rules
+    release=/etc/redhat-release
+    rule="allow perm=any uid=0 : all"
+    if test -e $release; then
+       if grep -q '8.1' $release; then
+          rule="allow uid=0 all"
+       fi
+    fi
+
+    if test -e $c; then
+       if systemctl is-active fapolicyd &> /dev/null; then
+          tmp=`mktemp`
+          cat $c > $tmp
+          echo "$rule" > $c
+          cat $tmp >> $c
+          systemctl restart fapolicyd || true
+          cat $tmp > $c
+          rm -f $tmp
+        fi
+    fi
+    ]])
+end
 
 %post
 %systemd_post %{name}.service
@@ -175,6 +230,29 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
+* Thu Dec 10 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.4
+RHEL 8.3.Z ERRATUM
+- Adding DISA STIG during OS installation causes 'ipa-server-install' to fail [rhel-8.3.0.z]
+- fixed java detection
+Resolves: rhbz#1905895
+- Erratum RHBA-2020:4969 is of no help when upgrading partially RHEL 8.2 systems [rhel-8.3.0.z]
+Resolves: rhbz#1906472
+
+* Fri Nov 13 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.3
+RHEL 8.3.Z ERRATUM
+Resolves: rhbz#1897090
+
+* Fri Nov 06 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.2
+RHEL 8.3.Z ERRATUM
+- selinux requires inlined
+Resolves: rhbz#1895513
+
+* Fri Nov 06 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.1
+RHEL 8.3.Z ERRATUM
+- allow root everything
+- ensure that root rule is in .rules
+Resolves: rhbz#1895513
+
 * Tue Jun 30 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3
 RHEL 8.3 ERRATUM
 - fixed manpage fapolicyd-conf
