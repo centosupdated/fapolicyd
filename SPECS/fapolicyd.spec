@@ -6,7 +6,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.0
-Release: 3%{?dist}.3
+Release: 3%{?dist}.4
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -19,6 +19,7 @@ BuildRequires: libcap-ng-devel libseccomp-devel lmdb-devel
 BuildRequires: python3-devel
 BuildRequires: python2-devel
 Recommends: %{name}-selinux
+
 Requires(pre): shadow-utils
 Requires(post): systemd-units
 Requires(preun): systemd-units
@@ -39,6 +40,11 @@ Patch11: fapolicyd-get-line.patch
 Patch12: fapolicyd-man-page-trust.patch
 
 Patch13: fapolicyd-deleted-suffix.patch
+Patch14: fapolicyd-java1.patch
+Patch15: fapolicyd-java2.patch
+Patch16: fapolicyd-java3.patch
+Patch17: fapolicyd-java4.patch
+Patch18: fapolicyd-java5.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -99,6 +105,11 @@ sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-2\.*.so' | sed 's/\//
 
 # zstream
 %patch13 -p1 -b .deleted
+%patch14 -p1
+%patch15 -p1
+%patch16 -p1
+%patch17 -p1
+%patch18 -p1
 
 %build
 ./autogen.sh
@@ -219,6 +230,14 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
+* Thu Dec 10 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.4
+RHEL 8.3.Z ERRATUM
+- Adding DISA STIG during OS installation causes 'ipa-server-install' to fail [rhel-8.3.0.z]
+- fixed java detection
+Resolves: rhbz#1905895
+- Erratum RHBA-2020:4969 is of no help when upgrading partially RHEL 8.2 systems [rhel-8.3.0.z]
+Resolves: rhbz#1906472
+
 * Fri Nov 13 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.3
 RHEL 8.3.Z ERRATUM
 Resolves: rhbz#1897090
