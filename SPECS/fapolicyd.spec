@@ -6,7 +6,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.0.2
-Release: 4%{?dist}
+Release: 5%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -37,6 +37,12 @@ Patch4: fapolicyd-cli-hang.patch
 # we require the rpm-plugin from now on and the dnf-plugin still needs to be part of
 # the fapolicyd package because it provides safe upgrade path
 Patch5: fapolicyd-dnf-plugin.patch
+
+Patch6: fapolicyd-unlink1.patch
+Patch7: fapolicyd-unlink2.patch
+Patch8: fapolicyd-unlink3.patch
+Patch9: fapolicyd-unlink-fifo1.patch
+Patch10: fapolicyd-unlink-fifo2.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -69,6 +75,13 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %patch4 -p1 -b .cli-hang
 
 %patch5 -p1 -b .plugin
+
+%patch6 -p1 -b .unlink1
+%patch7 -p1 -b .unlink2
+%patch8 -p1 -b .unlink3
+
+%patch9 -p1 -b .unlink_fifo1
+%patch10 -p1 -b .unlink_fifo2
 
 # generate rules for python
 sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
@@ -189,6 +202,7 @@ end
 
 %post selinux
 %selinux_modules_install -s %{selinuxtype} %{_datadir}/selinux/packages/%{selinuxtype}/%{name}.pp.bz2
+%selinux_relabel_post -s %{selinuxtype}
 
 %postun selinux
 if [ $1 -eq 0 ]; then
@@ -199,11 +213,11 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Tue Mar 02 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-4
+* Tue Mar 18 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-5
 RHEL 8.4.0 ERRATUM
+- fixed multiple problems with unlink()
 - fapolicyd breaks system upgrade, leaving system in dead state - complete fix
 Resolves: rhbz#1896875
-
 
 * Tue Feb 16 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-3
 RHEL 8.4.0 ERRATUM
