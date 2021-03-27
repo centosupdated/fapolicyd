@@ -6,7 +6,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.0.2
-Release: 5%{?dist}
+Release: 6%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -43,6 +43,8 @@ Patch7: fapolicyd-unlink2.patch
 Patch8: fapolicyd-unlink3.patch
 Patch9: fapolicyd-unlink-fifo1.patch
 Patch10: fapolicyd-unlink-fifo2.patch
+
+Patch11: fapolicyd-fanotify-read-error.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -82,6 +84,8 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 
 %patch9 -p1 -b .unlink_fifo1
 %patch10 -p1 -b .unlink_fifo2
+
+%patch11 -p1 -b .fanotify_read
 
 # generate rules for python
 sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
@@ -213,7 +217,12 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Tue Mar 18 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-5
+* Tue Mar 23 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-6
+RHEL 8.4.0 ERRATUM
+- fapolicyd abnormally exits by executing sosreport
+Resolves: rhbz#1940289
+
+* Thu Mar 18 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-5
 RHEL 8.4.0 ERRATUM
 - fixed multiple problems with unlink()
 - fapolicyd breaks system upgrade, leaving system in dead state - complete fix

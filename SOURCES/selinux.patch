@@ -1,8 +1,12 @@
 diff -up ./fapolicyd-selinux-0.3/fapolicyd.te.selinux ./fapolicyd-selinux-0.3/fapolicyd.te
---- ./fapolicyd-selinux-0.3/fapolicyd.te.selinux	2020-11-16 20:26:57.777902314 +0100
-+++ ./fapolicyd-selinux-0.3/fapolicyd.te	2020-11-16 20:28:17.659857140 +0100
-@@ -64,7 +64,10 @@ files_read_all_files(fapolicyd_t)
+--- ./fapolicyd-selinux-0.3/fapolicyd.te.selinux	2020-06-01 14:41:37.000000000 +0200
++++ ./fapolicyd-selinux-0.3/fapolicyd.te	2021-03-19 10:50:13.885358270 +0100
+@@ -62,9 +62,14 @@ domain_read_all_domains_state(fapolicyd_
+ files_mmap_usr_files(fapolicyd_t)
+ files_read_all_files(fapolicyd_t)
  fs_getattr_xattr_fs(fapolicyd_t)
++kernel_read_all_sysctls(fapolicyd_t)
++kernel_read_all_proc(fapolicyd_t)
  
  logging_send_syslog_msg(fapolicyd_t)
 +dbus_system_bus_client(fapolicyd_t)
