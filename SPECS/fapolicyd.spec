@@ -1,11 +1,11 @@
 %global selinuxtype targeted
 %global moduletype contrib
-%define semodule_version 0.2
+%define semodule_version 0.3
 
 
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 1.0
+Version: 1.0.2
 Release: 3%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
@@ -14,29 +14,29 @@ Source1: https://github.com/linux-application-whitelisting/%{name}-selinux/relea
 BuildRequires: gcc
 BuildRequires: kernel-headers
 BuildRequires: autoconf automake make gcc libtool
-BuildRequires: systemd-devel libgcrypt-devel rpm-devel file-devel
+BuildRequires: systemd-devel libgcrypt-devel rpm-devel file-devel file
 BuildRequires: libcap-ng-devel libseccomp-devel lmdb-devel
 BuildRequires: python3-devel
 BuildRequires: python2-devel
+BuildRequires: uthash-devel
+Requires: rpm-plugin-fapolicyd >= 4.14.3-12
 Recommends: %{name}-selinux
 Requires(pre): shadow-utils
 Requires(post): systemd-units
 Requires(preun): systemd-units
 Requires(postun): systemd-units
 
-Patch1: selinux.patch
-Patch2: fapolicyd-0.9.5-integrity.patch
-Patch3: selinux-pid.patch
-Patch4: fapolicyd-cli-args.patch
-Patch5: fapolicyd-magic-override.patch
-Patch6: fapolicyd-magic-override2.patch
-Patch7: fapolicyd-man-page.patch
 
-Patch8: fapolicyd-trust.patch
-Patch9: fapolicyd-cli-empty-db.patch
-Patch10: fapolicyd-cli-big-buffer.patch
-Patch11: fapolicyd-get-line.patch
-Patch12: fapolicyd-man-page-trust.patch
+Patch1: fapolicyd-magic-override.patch
+Patch2: selinux.patch
+Patch3: fapolicyd-startup-message.patch
+Patch4: fapolicyd-cli-hang.patch
+
+# we are making the dnf-plugin completelly dummy because of
+# https://bugzilla.redhat.com/show_bug.cgi?id=1929163
+# we requires rpm-plugin now and dnf-plugin still needs to be part of
+# fapolicyd package because it provides safe upgrade path
+Patch5: fapolicyd-dnf-plugin.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -63,24 +63,17 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 # selinux
 %setup -q -D -T -a 1
 
+%patch1 -p1 -b .magic
+%patch2 -p1 -b .selinux
+%patch3 -p1 -b .startup
+%patch4 -p1 -b .cli-hang
+
+%patch5 -p1 -b .plugin
+
 # generate rules for python
 sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
 sed -i "s/%python3_path%/`readlink -f %{__python3} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
 sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-2\.*.so' | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
-
-%patch1 -p1 -b .selinux
-%patch2 -p1 -b .integrity
-%patch3 -p1 -b .pid
-%patch4 -p1 -b .args
-%patch5 -p1
-%patch6 -p1
-%patch7 -p1 -b .man-page
-
-%patch8 -p1 -b .trust
-%patch9 -p1 -b .cli-empty-db
-%patch10 -p1 -b .cli-big-buffer
-%patch11 -p1 -b .get-line
-%patch12 -p1 -b .man-page-trust
 
 %build
 ./autogen.sh
@@ -99,6 +92,9 @@ popd
 # selinux
 %pre selinux
 %selinux_relabel_pre -s %{selinuxtype}
+
+%check
+make check
 
 %install
 make DESTDIR="%{buildroot}" INSTALL='install -p' install
@@ -120,6 +116,32 @@ find %{buildroot} \( -name '*.la' -o -name '*.a' \) -exec rm -f {} ';'
 
 %pre
 getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{name} -s /sbin/nologin -c "Application Whitelisting Daemon" %{name}
+
+%pretrans -p <lua>
+if posix.access("/run/fapolicyd.pid", "f") then
+  os.execute([[
+    c=/etc/fapolicyd/fapolicyd.rules
+    release=/etc/redhat-release
+    rule="allow perm=any uid=0 : all"
+    if test -e $release; then
+       if grep -q '8.1' $release; then
+          rule="allow uid=0 all"
+       fi
+    fi
+
+    if test -e $c; then
+       if systemctl is-active fapolicyd &> /dev/null; then
+          tmp=`mktemp`
+          cat $c > $tmp
+          echo "$rule" > $c
+          cat $tmp >> $c
+          systemctl restart fapolicyd || true
+          cat $tmp > $c
+          rm -f $tmp
+        fi
+    fi
+    ]])
+end
 
 %post
 %systemd_post %{name}.service
@@ -157,6 +179,7 @@ getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{nam
 %{python3_sitelib}/dnf-plugins/%{name}-dnf-plugin.py
 %{python3_sitelib}/dnf-plugins/__pycache__/%{name}-dnf-plugin.*.pyc
 
+
 # selinux
 %files selinux
 %{_datadir}/selinux/packages/%{selinuxtype}/%{name}.pp.bz2
@@ -175,6 +198,22 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
+* Tue Feb 16 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-3
+RHEL 8.4.0 ERRATUM
+- rebase to 1.0.2
+- strong dependency on rpm/rpm-plugin-fapolicyd
+- installed dnf-plugin is dummy and we are not using it anymore
+- enabled integrity setting
+Resolves: rhbz#1887451
+- added make check
+- Adding DISA STIG during OS installation causes 'ipa-server-install' to fail
+- fixed java detection
+Resolves: rhbz#1895435
+- dnf update fails when fapolicyd is enabled
+Resolves: rhbz#1876975
+- fapolicyd breaks system upgrade, leaving system in dead state - complete fix
+Resolves: rhbz#1896875
+
 * Tue Jun 30 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3
 RHEL 8.3 ERRATUM
 - fixed manpage fapolicyd-conf
