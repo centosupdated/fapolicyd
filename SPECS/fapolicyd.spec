@@ -1,12 +1,12 @@
 %global selinuxtype targeted
 %global moduletype contrib
-%define semodule_version 0.2
+%define semodule_version 0.3
 
 
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 1.0
-Release: 3%{?dist}.4
+Version: 1.0.2
+Release: 6%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -14,37 +14,37 @@ Source1: https://github.com/linux-application-whitelisting/%{name}-selinux/relea
 BuildRequires: gcc
 BuildRequires: kernel-headers
 BuildRequires: autoconf automake make gcc libtool
-BuildRequires: systemd-devel libgcrypt-devel rpm-devel file-devel
+BuildRequires: systemd-devel libgcrypt-devel rpm-devel file-devel file
 BuildRequires: libcap-ng-devel libseccomp-devel lmdb-devel
 BuildRequires: python3-devel
 BuildRequires: python2-devel
+BuildRequires: uthash-devel
+Requires: rpm-plugin-fapolicyd >= 4.14.3-12
 Recommends: %{name}-selinux
-
 Requires(pre): shadow-utils
 Requires(post): systemd-units
 Requires(preun): systemd-units
 Requires(postun): systemd-units
 
-Patch1: selinux.patch
-Patch2: fapolicyd-0.9.5-integrity.patch
-Patch3: selinux-pid.patch
-Patch4: fapolicyd-cli-args.patch
-Patch5: fapolicyd-magic-override.patch
-Patch6: fapolicyd-magic-override2.patch
-Patch7: fapolicyd-man-page.patch
 
-Patch8: fapolicyd-trust.patch
-Patch9: fapolicyd-cli-empty-db.patch
-Patch10: fapolicyd-cli-big-buffer.patch
-Patch11: fapolicyd-get-line.patch
-Patch12: fapolicyd-man-page-trust.patch
+Patch1: fapolicyd-magic-override.patch
+Patch2: selinux.patch
+Patch3: fapolicyd-startup-message.patch
+Patch4: fapolicyd-cli-hang.patch
 
-Patch13: fapolicyd-deleted-suffix.patch
-Patch14: fapolicyd-java1.patch
-Patch15: fapolicyd-java2.patch
-Patch16: fapolicyd-java3.patch
-Patch17: fapolicyd-java4.patch
-Patch18: fapolicyd-java5.patch
+# we are making the dnf-plugin completelly dummy because of
+# https://bugzilla.redhat.com/show_bug.cgi?id=1929163
+# we require the rpm-plugin from now on and the dnf-plugin still needs to be part of
+# the fapolicyd package because it provides safe upgrade path
+Patch5: fapolicyd-dnf-plugin.patch
+
+Patch6: fapolicyd-unlink1.patch
+Patch7: fapolicyd-unlink2.patch
+Patch8: fapolicyd-unlink3.patch
+Patch9: fapolicyd-unlink-fifo1.patch
+Patch10: fapolicyd-unlink-fifo2.patch
+
+Patch11: fapolicyd-fanotify-read-error.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -59,20 +59,7 @@ Requires:       %{name} = %{version}-%{release}
 BuildRequires:  selinux-policy
 BuildRequires:  selinux-policy-devel
 BuildArch: noarch
-#%%{?selinux_requires}
-Requires: selinux-policy >= 3.14.3-54.el8
-BuildRequires: pkgconfig(systemd)
-BuildRequires: selinux-policy
-BuildRequires: selinux-policy-devel
-Requires(post): selinux-policy-base >= 3.14.3-54.el8
-Requires(post): libselinux-utils
-Requires(post): policycoreutils
-%if 032 || 0 > 7
-Requires(post): policycoreutils-python-utils
-%else
-Requires(post): policycoreutils-python
-%endif
-
+%{?selinux_requires}
 
 %description    selinux
 The %{name}-selinux package contains selinux policy for the %{name} daemon.
@@ -84,32 +71,26 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 # selinux
 %setup -q -D -T -a 1
 
+%patch1 -p1 -b .magic
+%patch2 -p1 -b .selinux
+%patch3 -p1 -b .startup
+%patch4 -p1 -b .cli-hang
+
+%patch5 -p1 -b .plugin
+
+%patch6 -p1 -b .unlink1
+%patch7 -p1 -b .unlink2
+%patch8 -p1 -b .unlink3
+
+%patch9 -p1 -b .unlink_fifo1
+%patch10 -p1 -b .unlink_fifo2
+
+%patch11 -p1 -b .fanotify_read
+
 # generate rules for python
 sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
 sed -i "s/%python3_path%/`readlink -f %{__python3} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
 sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-2\.*.so' | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
-
-%patch1 -p1 -b .selinux
-%patch2 -p1 -b .integrity
-%patch3 -p1 -b .pid
-%patch4 -p1 -b .args
-%patch5 -p1
-%patch6 -p1
-%patch7 -p1 -b .man-page
-
-%patch8 -p1 -b .trust
-%patch9 -p1 -b .cli-empty-db
-%patch10 -p1 -b .cli-big-buffer
-%patch11 -p1 -b .get-line
-%patch12 -p1 -b .man-page-trust
-
-# zstream
-%patch13 -p1 -b .deleted
-%patch14 -p1
-%patch15 -p1
-%patch16 -p1
-%patch17 -p1
-%patch18 -p1
 
 %build
 ./autogen.sh
@@ -128,6 +109,9 @@ popd
 # selinux
 %pre selinux
 %selinux_relabel_pre -s %{selinuxtype}
+
+%check
+make check
 
 %install
 make DESTDIR="%{buildroot}" INSTALL='install -p' install
@@ -169,6 +153,7 @@ if posix.access("/run/fapolicyd.pid", "f") then
           echo "$rule" > $c
           cat $tmp >> $c
           systemctl restart fapolicyd || true
+          sleep 10
           cat $tmp > $c
           rm -f $tmp
         fi
@@ -212,6 +197,7 @@ end
 %{python3_sitelib}/dnf-plugins/%{name}-dnf-plugin.py
 %{python3_sitelib}/dnf-plugins/__pycache__/%{name}-dnf-plugin.*.pyc
 
+
 # selinux
 %files selinux
 %{_datadir}/selinux/packages/%{selinuxtype}/%{name}.pp.bz2
@@ -220,6 +206,7 @@ end
 
 %post selinux
 %selinux_modules_install -s %{selinuxtype} %{_datadir}/selinux/packages/%{selinuxtype}/%{name}.pp.bz2
+%selinux_relabel_post -s %{selinuxtype}
 
 %postun selinux
 if [ $1 -eq 0 ]; then
@@ -230,28 +217,32 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Thu Dec 10 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.4
-RHEL 8.3.Z ERRATUM
-- Adding DISA STIG during OS installation causes 'ipa-server-install' to fail [rhel-8.3.0.z]
+* Tue Mar 23 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-6
+RHEL 8.4.0 ERRATUM
+- fapolicyd abnormally exits by executing sosreport
+Resolves: rhbz#1940289
+
+* Thu Mar 18 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-5
+RHEL 8.4.0 ERRATUM
+- fixed multiple problems with unlink()
+- fapolicyd breaks system upgrade, leaving system in dead state - complete fix
+Resolves: rhbz#1896875
+
+* Tue Feb 16 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-3
+RHEL 8.4.0 ERRATUM
+- rebase to 1.0.2
+- strong dependency on rpm/rpm-plugin-fapolicyd
+- installed dnf-plugin is dummy and we are not using it anymore
+- enabled integrity setting
+Resolves: rhbz#1887451
+- added make check
+- Adding DISA STIG during OS installation causes 'ipa-server-install' to fail
 - fixed java detection
-Resolves: rhbz#1905895
-- Erratum RHBA-2020:4969 is of no help when upgrading partially RHEL 8.2 systems [rhel-8.3.0.z]
-Resolves: rhbz#1906472
-
-* Fri Nov 13 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.3
-RHEL 8.3.Z ERRATUM
-Resolves: rhbz#1897090
-
-* Fri Nov 06 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.2
-RHEL 8.3.Z ERRATUM
-- selinux requires inlined
-Resolves: rhbz#1895513
-
-* Fri Nov 06 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3.1
-RHEL 8.3.Z ERRATUM
-- allow root everything
-- ensure that root rule is in .rules
-Resolves: rhbz#1895513
+Resolves: rhbz#1895435
+- dnf update fails when fapolicyd is enabled
+Resolves: rhbz#1876975
+- fapolicyd breaks system upgrade, leaving system in dead state - complete fix
+Resolves: rhbz#1896875
 
 * Tue Jun 30 2020 Radovan Sroka <rsroka@redhat.com> - 1.0-3
 RHEL 8.3 ERRATUM
