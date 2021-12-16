@@ -1,12 +1,12 @@
 %global selinuxtype targeted
 %global moduletype contrib
-%define semodule_version 0.3
+%define semodule_version 0.4
 
 
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 1.0.2
-Release: 6%{?dist}
+Version: 1.0.4
+Release: 2%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -28,23 +28,17 @@ Requires(postun): systemd-units
 
 
 Patch1: fapolicyd-magic-override.patch
-Patch2: selinux.patch
-Patch3: fapolicyd-startup-message.patch
-Patch4: fapolicyd-cli-hang.patch
 
 # we are making the dnf-plugin completelly dummy because of
 # https://bugzilla.redhat.com/show_bug.cgi?id=1929163
 # we require the rpm-plugin from now on and the dnf-plugin still needs to be part of
 # the fapolicyd package because it provides safe upgrade path
-Patch5: fapolicyd-dnf-plugin.patch
-
-Patch6: fapolicyd-unlink1.patch
-Patch7: fapolicyd-unlink2.patch
-Patch8: fapolicyd-unlink3.patch
-Patch9: fapolicyd-unlink-fifo1.patch
-Patch10: fapolicyd-unlink-fifo2.patch
-
-Patch11: fapolicyd-fanotify-read-error.patch
+Patch2: fapolicyd-dnf-plugin.patch
+Patch3: fapolicyd-selinux.patch
+Patch4: fapolicyd-do-manage-files.patch
+Patch5: fapolicyd-documentation.patch
+Patch6: fapolicyd-fix-escaping.patch
+Patch7: fapolicyd-trust-file-append.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -72,20 +66,12 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %setup -q -D -T -a 1
 
 %patch1 -p1 -b .magic
-%patch2 -p1 -b .selinux
-%patch3 -p1 -b .startup
-%patch4 -p1 -b .cli-hang
-
-%patch5 -p1 -b .plugin
-
-%patch6 -p1 -b .unlink1
-%patch7 -p1 -b .unlink2
-%patch8 -p1 -b .unlink3
-
-%patch9 -p1 -b .unlink_fifo1
-%patch10 -p1 -b .unlink_fifo2
-
-%patch11 -p1 -b .fanotify_read
+%patch2 -p1 -b .plugin
+%patch3 -p1 -b .selinux
+%patch4 -p1 -b .do-manage-files
+%patch5 -p1 -b .documentation
+%patch6 -p1 -b .fix-escaping
+%patch7 -p1 -b .trust-file-append
 
 # generate rules for python
 sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
@@ -121,6 +107,7 @@ install -p -m 644 -D init/%{name}-tmpfiles.conf %{buildroot}/%{_tmpfilesdir}/%{n
 install -p -m 644 init/%{name}.rules.known-libs %{buildroot}/%{_sysconfdir}/%{name}/%{name}.rules
 mkdir -p %{buildroot}/%{_localstatedir}/lib/%{name}
 mkdir -p %{buildroot}/run/%{name}
+mkdir -p %{buildroot}%{_sysconfdir}/%{name}/trust.d
 
 # selinux
 install -d %{buildroot}%{_datadir}/selinux/packages/%{selinuxtype}
@@ -177,6 +164,7 @@ end
 %attr(755,root,%{name}) %dir %{_datadir}/%{name}
 %attr(644,root,%{name}) %{_datadir}/%{name}/%{name}.rules.*
 %attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}
+%attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}/trust.d
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.conf
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.trust
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.rules
@@ -201,7 +189,7 @@ end
 # selinux
 %files selinux
 %{_datadir}/selinux/packages/%{selinuxtype}/%{name}.pp.bz2
-%ghost %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{name}
+%ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{name}
 %{_datadir}/selinux/devel/include/%{moduletype}/ipp-%{name}.if
 
 %post selinux
@@ -217,16 +205,26 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Tue Mar 23 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-6
-RHEL 8.4.0 ERRATUM
-- fapolicyd abnormally exits by executing sosreport
-Resolves: rhbz#1940289
+* Mon Dec 13 2021 Zoltan Fridrich <zfridric@redhat.com> - 1.0.4-2
+RHEL 8.6.0 ERRATUM
+- rebase to 1.0.4
+- added rpm_sha256_only option
+- added trust.d directory
+- allow file names with whitespace in trust files
+- use full paths in trust files
+Resolves: rhbz#1939379
+- fix libc.so getting identified as application/x-executable
+Resolves: rhbz#1989272
+- fix fapolicyd-dnf-plugin reporting as '<invalid>'
+Resolves: rhbz#1997414
+- fix selinux DSP module definition in spec file
+Resolves: rhbz#2014445
 
-* Thu Mar 18 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-5
-RHEL 8.4.0 ERRATUM
+* Thu Aug 19 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-7
+- fapolicyd abnormally exits by executing sosreport
 - fixed multiple problems with unlink()
 - fapolicyd breaks system upgrade, leaving system in dead state - complete fix
-Resolves: rhbz#1896875
+Resolves: rhbz#1943251
 
 * Tue Feb 16 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-3
 RHEL 8.4.0 ERRATUM
