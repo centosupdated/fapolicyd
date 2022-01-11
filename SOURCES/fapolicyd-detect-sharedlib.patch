@@ -1,0 +1,11 @@
+diff --color -ru a/src/library/file.c b/src/library/file.c
+--- a/src/library/file.c	2021-11-12 20:21:54.000000000 +0100
++++ b/src/library/file.c	2021-12-15 12:40:05.088564218 +0100
+@@ -295,6 +295,7 @@
+ 			if (!strncmp(p, "64", 2))
+ 				p += 2;
+ 			if (!strncmp(p, "/libc-2", 7) ||
++				!strncmp(p, "/libc.so", 8) ||
+ 				!strncmp(p, "/libpthread-2", 13))
+ 				ptr = "application/x-sharedlib";
+ 		}

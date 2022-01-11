@@ -1,6 +1,6 @@
-diff -up ./fapolicyd-selinux-0.4/fapolicyd.if.backport ./fapolicyd-selinux-0.4/fapolicyd.if
---- ./fapolicyd-selinux-0.4/fapolicyd.if.backport	2021-03-23 10:21:31.000000000 +0100
-+++ ./fapolicyd-selinux-0.4/fapolicyd.if	2021-07-20 17:38:51.266053356 +0200
+diff --color -ru a/fapolicyd-selinux-0.4/fapolicyd.if b/fapolicyd-selinux-0.4/fapolicyd.if
+--- a/fapolicyd-selinux-0.4/fapolicyd.if	2021-03-23 10:21:31.000000000 +0100
++++ b/fapolicyd-selinux-0.4/fapolicyd.if	2021-12-14 13:35:17.842430123 +0100
 @@ -2,6 +2,122 @@
  
  ########################################
@@ -124,9 +124,9 @@ diff -up ./fapolicyd-selinux-0.4/fapolicyd.if.backport ./fapolicyd-selinux-0.4/f
  ##	Execute fapolicyd_exec_t in the fapolicyd domain.
  ## </summary>
  ## <param name="domain">
-diff -up ./fapolicyd-selinux-0.4/fapolicyd.te.backport ./fapolicyd-selinux-0.4/fapolicyd.te
---- ./fapolicyd-selinux-0.4/fapolicyd.te.backport	2021-07-20 17:31:12.161166538 +0200
-+++ ./fapolicyd-selinux-0.4/fapolicyd.te	2021-07-20 17:31:12.162166524 +0200
+diff --color -ru a/fapolicyd-selinux-0.4/fapolicyd.te b/fapolicyd-selinux-0.4/fapolicyd.te
+--- a/fapolicyd-selinux-0.4/fapolicyd.te	2021-03-23 10:21:31.000000000 +0100
++++ b/fapolicyd-selinux-0.4/fapolicyd.te	2021-12-14 13:35:17.842430123 +0100
 @@ -1,5 +1,6 @@
  policy_module(fapolicyd, 1.0.0)
  
@@ -134,3 +134,37 @@ diff -up ./fapolicyd-selinux-0.4/fapolicyd.te.backport ./fapolicyd-selinux-0.4/f
  ########################################
  #
  # Declarations
+@@ -36,6 +37,12 @@
+ allow fapolicyd_t self:unix_stream_socket create_stream_socket_perms;
+ allow fapolicyd_t self:unix_dgram_socket create_socket_perms;
+ 
++gen_require(`
++	attribute file_type;
++')
++allow fapolicyd_t file_type:dir { watch_mount watch_with_perm };
++allow fapolicyd_t file_type:file { watch_mount watch_with_perm };
++
+ manage_files_pattern(fapolicyd_t, fapolicyd_log_t, fapolicyd_log_t)
+ logging_log_filetrans(fapolicyd_t, fapolicyd_log_t, file)
+ 
+@@ -63,14 +70,20 @@
+ 
+ files_mmap_usr_files(fapolicyd_t)
+ files_read_all_files(fapolicyd_t)
++files_watch_mount_boot_dirs(fapolicyd_t)
++files_watch_with_perm_boot_dirs(fapolicyd_t)
+ files_watch_mount_generic_tmp_dirs(fapolicyd_t)
+ files_watch_with_perm_generic_tmp_dirs(fapolicyd_t)
++files_watch_mount_home(fapolicyd_t)
++files_watch_with_perm_home(fapolicyd_t)
+ files_watch_mount_root_dirs(fapolicyd_t)
+ files_watch_with_perm_root_dirs(fapolicyd_t)
+ 
+ fs_getattr_xattr_fs(fapolicyd_t)
+ fs_watch_mount_tmpfs_dirs(fapolicyd_t)
+ fs_watch_with_perm_tmpfs_dirs(fapolicyd_t)
++fs_watch_mount_dos_dirs(fapolicyd_t)
++fs_watch_with_perm_dos_dirs(fapolicyd_t)
+ 
+ logging_send_syslog_msg(fapolicyd_t)
+ dbus_system_bus_client(fapolicyd_t)

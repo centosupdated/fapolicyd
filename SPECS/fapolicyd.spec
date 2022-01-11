@@ -4,8 +4,8 @@
 
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 1.0.3
-Release: 4%{?dist}
+Version: 1.0.4
+Release: 101%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -31,11 +31,12 @@ Requires(preun): systemd-units
 Requires(postun): systemd-units
 
 Patch1: fapolicyd-uthash-bundle.patch
-Patch2: fapolicyd-selinux-allow-boot-home.patch
-Patch3: fapolicyd-selinux-watch-perm.patch
-
-# hardcode missing selinux definitions from selinux-policy
-Patch4: selinux-backport.patch
+Patch2: fapolicyd-selinux.patch
+Patch3: fapolicyd-do-manage-files.patch
+Patch4: fapolicyd-documentation.patch
+Patch5: fapolicyd-fix-escaping.patch
+Patch6: fapolicyd-trust-file-append.patch
+Patch7: fapolicyd-detect-sharedlib.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -81,10 +82,12 @@ Don't use dnf and rpm plugin together.
 %patch1 -p1 -b .uthash
 %endif
 
-%patch2 -p1 -b .home-boot
-%patch3 -p1 -b .watch-perm
-
-%patch4 -p1 -b .backport
+%patch2 -p1 -b .selinux
+%patch3 -p1 -b .do-manage-files
+%patch4 -p1 -b .documentation
+%patch5 -p1 -b .fix-escaping
+%patch6 -p1 -b .trust-file-append
+%patch7 -p1 -b .detect-sharedlib
 
 sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
 sed -i "s/%python3_path%/`readlink -f %{__python3} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
@@ -119,6 +122,7 @@ install -p -m 644 -D init/%{name}-tmpfiles.conf %{buildroot}/%{_tmpfilesdir}/%{n
 install -p -m 644 init/%{name}.rules.known-libs %{buildroot}/%{_sysconfdir}/%{name}/%{name}.rules
 mkdir -p %{buildroot}/%{_localstatedir}/lib/%{name}
 mkdir -p %{buildroot}/run/%{name}
+mkdir -p %{buildroot}%{_sysconfdir}/%{name}/trust.d
 
 # selinux
 install -d %{buildroot}%{_datadir}/selinux/packages/%{selinuxtype}
@@ -170,6 +174,7 @@ end
 %attr(755,root,%{name}) %dir %{_datadir}/%{name}
 %attr(644,root,%{name}) %{_datadir}/%{name}/%{name}.rules.*
 %attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}
+%attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}/trust.d
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.conf
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.trust
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.rules
@@ -190,7 +195,7 @@ end
 
 %files selinux
 %{_datadir}/selinux/packages/%{selinuxtype}/%{name}.pp.bz2
-%ghost %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{name}
+%ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{name}
 %{_datadir}/selinux/devel/include/%{moduletype}/ipp-%{name}.if
 
 %post selinux
@@ -211,6 +216,19 @@ fi
 
 
 %changelog
+* Tue Dec 14 2021 Zoltan Fridrich <zfridric@redhat.com> - 1.0.4-101
+RHEL 9.0.0 ERRATUM
+- rebase to 1.0.4
+- added rpm_sha256_only option
+- added trust.d directory
+- allow file names with whitespaces in trust files
+- use full paths in trust files
+Resolves: rhbz#2032408
+- fix libc.so getting identified as application/x-executable
+Resolves: rhbz#2015307
+- fix selinux DSP module definition in spec file
+Resolves: rhbz#2014449
+
 * Mon Aug 09 2021 Mohan Boddu <mboddu@redhat.com> - 1.0.3-4
 - Rebuilt for IMA sigs, glibc 2.34, aarch64 flags
   Related: rhbz#1991688
