@@ -1,12 +1,12 @@
 %global selinuxtype targeted
 %global moduletype contrib
-%define semodule_version 0.3
+%define semodule_version 0.4
 
 
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 1.0.2
-Release: 6%{?dist}
+Version: 1.1
+Release: 1%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -26,25 +26,12 @@ Requires(post): systemd-units
 Requires(preun): systemd-units
 Requires(postun): systemd-units
 
-
-Patch1: fapolicyd-magic-override.patch
-Patch2: selinux.patch
-Patch3: fapolicyd-startup-message.patch
-Patch4: fapolicyd-cli-hang.patch
-
 # we are making the dnf-plugin completelly dummy because of
 # https://bugzilla.redhat.com/show_bug.cgi?id=1929163
 # we require the rpm-plugin from now on and the dnf-plugin still needs to be part of
 # the fapolicyd package because it provides safe upgrade path
-Patch5: fapolicyd-dnf-plugin.patch
-
-Patch6: fapolicyd-unlink1.patch
-Patch7: fapolicyd-unlink2.patch
-Patch8: fapolicyd-unlink3.patch
-Patch9: fapolicyd-unlink-fifo1.patch
-Patch10: fapolicyd-unlink-fifo2.patch
-
-Patch11: fapolicyd-fanotify-read-error.patch
+Patch1: fapolicyd-dnf-plugin.patch
+Patch2: fapolicyd-selinux.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -71,26 +58,13 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 # selinux
 %setup -q -D -T -a 1
 
-%patch1 -p1 -b .magic
+%patch1 -p1 -b .plugin
 %patch2 -p1 -b .selinux
-%patch3 -p1 -b .startup
-%patch4 -p1 -b .cli-hang
-
-%patch5 -p1 -b .plugin
-
-%patch6 -p1 -b .unlink1
-%patch7 -p1 -b .unlink2
-%patch8 -p1 -b .unlink3
-
-%patch9 -p1 -b .unlink_fifo1
-%patch10 -p1 -b .unlink_fifo2
-
-%patch11 -p1 -b .fanotify_read
 
 # generate rules for python
-sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
-sed -i "s/%python3_path%/`readlink -f %{__python3} | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
-sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-2\.*.so' | sed 's/\//\\\\\//g'`/g" init/%{name}.rules.*
+sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" rules.d/*.rules
+sed -i "s/%python3_path%/`readlink -f %{__python3} | sed 's/\//\\\\\//g'`/g" rules.d/*.rules
+sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-linux-*.so.*' | sed 's/\//\\\\\//g'`/g" rules.d/*.rules
 
 %build
 ./autogen.sh
@@ -99,28 +73,29 @@ sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name 'ld-2\.*.so' | sed 's/\//
     --with-rpm \
     --disable-shared
 
-make CFLAGS="%{optflags}" %{?_smp_mflags}
+%make_build
 
 # selinux
 pushd %{name}-selinux-%{semodule_version}
 make
 popd
 
+%check
+make check
+
 # selinux
 %pre selinux
 %selinux_relabel_pre -s %{selinuxtype}
 
-%check
-make check
-
 %install
-make DESTDIR="%{buildroot}" INSTALL='install -p' install
+%make_install
 mkdir -p %{buildroot}/%{python3_sitelib}/dnf-plugins/
 install -p -m 644 dnf/%{name}-dnf-plugin.py %{buildroot}/%{python3_sitelib}/dnf-plugins/
 install -p -m 644 -D init/%{name}-tmpfiles.conf %{buildroot}/%{_tmpfilesdir}/%{name}.conf
-install -p -m 644 init/%{name}.rules.known-libs %{buildroot}/%{_sysconfdir}/%{name}/%{name}.rules
 mkdir -p %{buildroot}/%{_localstatedir}/lib/%{name}
 mkdir -p %{buildroot}/run/%{name}
+mkdir -p %{buildroot}%{_sysconfdir}/%{name}/trust.d
+mkdir -p %{buildroot}%{_sysconfdir}/%{name}/rules.d
 
 # selinux
 install -d %{buildroot}%{_datadir}/selinux/packages/%{selinuxtype}
@@ -129,39 +104,37 @@ install -d -p %{buildroot}%{_datadir}/selinux/devel/include/%{moduletype}
 install -p -m 644 %{name}-selinux-%{semodule_version}/%{name}.if %{buildroot}%{_datadir}/selinux/devel/include/%{moduletype}/ipp-%{name}.if
 
 #cleanup
-find %{buildroot} \( -name '*.la' -o -name '*.a' \) -exec rm -f {} ';'
+find %{buildroot} \( -name '*.la' -o -name '*.a' \) -delete
 
 %pre
 getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{name} -s /sbin/nologin -c "Application Whitelisting Daemon" %{name}
 
-%pretrans -p <lua>
-if posix.access("/run/fapolicyd.pid", "f") then
-  os.execute([[
-    c=/etc/fapolicyd/fapolicyd.rules
-    release=/etc/redhat-release
-    rule="allow perm=any uid=0 : all"
-    if test -e $release; then
-       if grep -q '8.1' $release; then
-          rule="allow uid=0 all"
-       fi
-    fi
-
-    if test -e $c; then
-       if systemctl is-active fapolicyd &> /dev/null; then
-          tmp=`mktemp`
-          cat $c > $tmp
-          echo "$rule" > $c
-          cat $tmp >> $c
-          systemctl restart fapolicyd || true
-          sleep 10
-          cat $tmp > $c
-          rm -f $tmp
-        fi
-    fi
-    ]])
-end
-
 %post
+# if no pre-existing rule file
+if [ ! -e %{_sysconfdir}/%{name}/%{name}.rules ] ; then
+ files=`ls %{_sysconfdir}/%{name}/rules.d/ 2>/dev/null | wc -w`
+ # Only if no pre-existing component rules
+ if [ "$files" -eq 0 ] ; then
+  ## Install the known libs policy
+  cp %{_datadir}/%{name}/sample-rules/10-languages.rules  %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/20-patterns.rules %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/30-dracut.rules %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/30-updaters.rules  %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/40-bad-elf.rules  %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/41-shared-obj.rules  %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/42-trusted-elf.rules  %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/70-trusted-lang.rules  %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/72-shell.rules  %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/90-deny-execute.rules %{_sysconfdir}/%{name}/rules.d/
+  cp %{_datadir}/%{name}/sample-rules/95-allow-open.rules  %{_sysconfdir}/%{name}/rules.d/
+  chgrp %{name} %{_sysconfdir}/%{name}/rules.d/*
+  if [ -x /usr/sbin/restorecon ] ; then
+   # restore correct label
+   /usr/sbin/restorecon -F %{_sysconfdir}/%{name}/rules.d/*
+  fi
+  fagenrules --load
+ fi
+fi
 %systemd_post %{name}.service
 
 %preun
@@ -175,33 +148,38 @@ end
 %{!?_licensedir:%global license %%doc}
 %license COPYING
 %attr(755,root,%{name}) %dir %{_datadir}/%{name}
-%attr(644,root,%{name}) %{_datadir}/%{name}/%{name}.rules.*
+%attr(755,root,%{name}) %dir %{_datadir}/%{name}/sample-rules
+%attr(644,root,%{name}) %{_datadir}/%{name}/sample-rules/*
+%attr(644,root,%{name}) %{_datadir}/%{name}/fapolicyd-magic.mgc
 %attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}
+%attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}/trust.d
+%attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}/rules.d
+%ghost %{_sysconfdir}/%{name}/rules.d/*
+%ghost %{_sysconfdir}/%{name}/%{name}.rules
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.conf
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.trust
-%config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.rules
+%ghost %attr(644,root,%{name}) %{_sysconfdir}/%{name}/compiled.rules
 %attr(644,root,root) %{_unitdir}/%{name}.service
 %attr(644,root,root) %{_tmpfilesdir}/%{name}.conf
 %attr(755,root,root) %{_sbindir}/%{name}
 %attr(755,root,root) %{_sbindir}/%{name}-cli
+%attr(755,root,root) %{_sbindir}/fagenrules
 %attr(644,root,root) %{_mandir}/man8/*
 %attr(644,root,root) %{_mandir}/man5/*
 %attr(644,root,root) %{_mandir}/man1/*
-%attr(644,root,root) %{_datadir}/%{name}/*
-%ghost %{_localstatedir}/log/%{name}-access.log
+%ghost %attr(440,%{name},%{name}) %verify(not md5 size mtime) %{_localstatedir}/log/%{name}-access.log
 %attr(770,root,%{name}) %dir %{_localstatedir}/lib/%{name}
 %attr(770,root,%{name}) %dir /run/%{name}
-%ghost %{_localstatedir}/run/%{name}/%{name}.fifo
-%ghost %{_localstatedir}/lib/%{name}/data.mdb
-%ghost %{_localstatedir}/lib/%{name}/lock.mdb
+%ghost %attr(660,root,%{name}) /run/%{name}/%{name}.fifo
+%ghost %attr(660,%{name},%{name}) %verify(not md5 size mtime) %{_localstatedir}/lib/%{name}/data.mdb
+%ghost %attr(660,%{name},%{name}) %verify(not md5 size mtime) %{_localstatedir}/lib/%{name}/lock.mdb
 %{python3_sitelib}/dnf-plugins/%{name}-dnf-plugin.py
 %{python3_sitelib}/dnf-plugins/__pycache__/%{name}-dnf-plugin.*.pyc
-
 
 # selinux
 %files selinux
 %{_datadir}/selinux/packages/%{selinuxtype}/%{name}.pp.bz2
-%ghost %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{name}
+%ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{name}
 %{_datadir}/selinux/devel/include/%{moduletype}/ipp-%{name}.if
 
 %post selinux
@@ -217,16 +195,35 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Tue Mar 23 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-6
-RHEL 8.4.0 ERRATUM
-- fapolicyd abnormally exits by executing sosreport
-Resolves: rhbz#1940289
+* Wed Feb 16 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-1
+RHEL 8.6.0 ERRATUM
+- rebase to 1.1
+Resolves: rhbz#1939379
+- introduce rules.d feature
+Resolves: rhbz#2054741
+- remove pretrans scriptlet
+Resolves: rhbz#2051485
 
-* Thu Mar 18 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-5
-RHEL 8.4.0 ERRATUM
+* Mon Dec 13 2021 Zoltan Fridrich <zfridric@redhat.com> - 1.0.4-2
+RHEL 8.6.0 ERRATUM
+- rebase to 1.0.4
+- added rpm_sha256_only option
+- added trust.d directory
+- allow file names with whitespace in trust files
+- use full paths in trust files
+Resolves: rhbz#1939379
+- fix libc.so getting identified as application/x-executable
+Resolves: rhbz#1989272
+- fix fapolicyd-dnf-plugin reporting as '<invalid>'
+Resolves: rhbz#1997414
+- fix selinux DSP module definition in spec file
+Resolves: rhbz#2014445
+
+* Thu Aug 19 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-7
+- fapolicyd abnormally exits by executing sosreport
 - fixed multiple problems with unlink()
 - fapolicyd breaks system upgrade, leaving system in dead state - complete fix
-Resolves: rhbz#1896875
+Resolves: rhbz#1943251
 
 * Tue Feb 16 2021 Radovan Sroka <rsroka@redhat.com> - 1.0.2-3
 RHEL 8.4.0 ERRATUM
