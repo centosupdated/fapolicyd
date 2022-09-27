@@ -4,8 +4,8 @@
 
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 1.1
-Release: 100%{?dist}
+Version: 1.1.3
+Release: 102%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -15,7 +15,7 @@ Source2: https://github.com/troydhanson/uthash/archive/refs/tags/v2.3.0.tar.gz#/
 BuildRequires: gcc
 BuildRequires: kernel-headers
 BuildRequires: autoconf automake make gcc libtool
-BuildRequires: systemd-devel libgcrypt-devel rpm-devel file-devel file
+BuildRequires: systemd-devel openssl-devel rpm-devel file-devel file
 BuildRequires: libcap-ng-devel libseccomp-devel lmdb-devel
 BuildRequires: python3-devel
 
@@ -32,6 +32,13 @@ Requires(postun): systemd-units
 
 Patch1: fapolicyd-uthash-bundle.patch
 Patch2: fapolicyd-selinux.patch
+Patch3: fagenrules-group.patch
+Patch4: fapolicyd-fgets-update-thread.patch
+Patch5: fapolicyd-openssl.patch
+Patch6: fapolicyd-user-group-doc.patch
+Patch7: fapolicyd-cli-segfault.patch
+Patch8: fapolicyd-sighup.patch
+Patch9: fapolicyd-readme.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -51,19 +58,6 @@ BuildArch: noarch
 %description    selinux
 The %{name}-selinux package contains selinux policy for the %{name} daemon.
 
-%package        dnf-plugin
-Summary:        Fapolicyd dnf plugin
-Group:          Applications/System
-Requires:       %{name} = %{version}-%{release}
-BuildArch:      noarch
-Provides:       %{name}-plugin
-
-%description    dnf-plugin
-The %{name}-dnf-plugin notifies %{name} daemon about dnf update.
-The dnf plugin will be replaced with rpm plugin later.
-Don't use dnf and rpm plugin together.
-
-
 %prep
 
 %setup -q
@@ -78,10 +72,25 @@ Don't use dnf and rpm plugin together.
 %endif
 
 %patch2 -p1 -b .selinux
+%patch3 -p1 -b .group
+%patch4 -p1 -b .update-thread
+%patch5 -p1 -b .openssl
+%patch6 -p1 -b .user-group-doc
+%patch7 -p1 -b .cli-segfault
+%patch8 -p1 -b .sighup
+%patch9 -p1 -b .readme
 
-sed -i "s/%python2_path%/`readlink -f %{__python2} | sed 's/\//\\\\\//g'`/g" rules.d/*.rules
-sed -i "s/%python3_path%/`readlink -f %{__python3} | sed 's/\//\\\\\//g'`/g" rules.d/*.rules
-sed -i "s/%ld_so_path%/`find /usr/lib64/ -type f -name  'ld-linux-*.so.*' | sed 's/\//\\\\\//g'`/g" rules.d/*.rules
+# generate rules for python
+sed -i "s|%python2_path%|`readlink -f %{__python2}`|g" rules.d/*.rules
+sed -i "s|%python3_path%|`readlink -f %{__python3}`|g" rules.d/*.rules
+
+interpret=`readelf -e /usr/bin/bash \
+                   | grep Requesting \
+                   | sed 's/.$//' \
+                   | rev | cut -d" " -f1 \
+                   | rev`
+
+sed -i "s|%ld_so_path%|`realpath $interpret`|g" rules.d/*.rules
 
 %build
 ./autogen.sh
@@ -106,14 +115,17 @@ make check
 
 %install
 %make_install
-mkdir -p %{buildroot}/%{python3_sitelib}/dnf-plugins/
-install -p -m 644 dnf/%{name}-dnf-plugin.py %{buildroot}/%{python3_sitelib}/dnf-plugins/
 install -p -m 644 -D init/%{name}-tmpfiles.conf %{buildroot}/%{_tmpfilesdir}/%{name}.conf
 mkdir -p %{buildroot}/%{_localstatedir}/lib/%{name}
 mkdir -p %{buildroot}/run/%{name}
 mkdir -p %{buildroot}%{_sysconfdir}/%{name}/trust.d
 mkdir -p %{buildroot}%{_sysconfdir}/%{name}/rules.d
-
+# get list of file names between known-libs and restrictive from sample-rules/README-rules
+cat %{buildroot}/%{_datadir}/%{name}/sample-rules/README-rules \
+  | grep -A 100 'known-libs' \
+  | grep -B 100 'restrictive' \
+  | grep '^[0-9]' > %{buildroot}/%{_datadir}/%{name}/default-ruleset.known-libs
+chmod 644 %{buildroot}/%{_datadir}/%{name}/default-ruleset.known-libs
 
 # selinux
 install -d %{buildroot}%{_datadir}/selinux/packages/%{selinuxtype}
@@ -124,8 +136,49 @@ install -p -m 644 %{name}-selinux-%{semodule_version}/%{name}.if %{buildroot}%{_
 #cleanup
 find %{buildroot} \( -name '*.la' -o -name '*.a' \) -delete
 
+%define manage_default_rules   default_changed=0 \
+  # check changed fapolicyd.rules \
+  if [ -e %{_sysconfdir}/%{name}/%{name}.rules ]; then \
+    diff %{_sysconfdir}/%{name}/%{name}.rules %{_datadir}/%{name}/%{name}.rules.known-libs >/dev/null 2>&1 || { \
+      default_changed=1; \
+      #echo "change detected in fapolicyd.rules"; \
+      } \
+  fi \
+  if [ -e %{_sysconfdir}/%{name}/rules.d ]; then \
+    default_ruleset='' \
+    # get listing of default rule files in known-libs \
+    [ -e %{_datadir}/%{name}/default-ruleset.known-libs ] && default_ruleset=`cat %{_datadir}/%{name}/default-ruleset.known-libs` \
+    # check for removed or added files \
+    default_count=`echo "$default_ruleset" | wc -l` \
+    current_count=`ls -1 %{_sysconfdir}/%{name}/rules.d/*.rules | wc -l` \
+    [ $default_count -eq $current_count ] || { \
+      default_changed=1; \
+      #echo "change detected in number of rule files d:$default_count vs c:$current_count"; \
+      } \
+    for file in %{_sysconfdir}/%{name}/rules.d/*.rules; do \
+      if echo "$default_ruleset" | grep -q "`basename $file`"; then \
+        # compare content of the rule files \
+        diff $file %{_datadir}/%{name}/sample-rules/`basename $file` >/dev/null 2>&1 || { \
+          default_changed=1; \
+          #echo "change detected in `basename $file`"; \
+          } \
+      else \
+        # added file detected \
+        default_changed=1 \
+        #echo "change detected in added rules file `basename $file`"; \
+      fi \
+    done \
+  fi \
+  # remove files if no change against default rules detected \
+  [ $default_changed -eq 0 ] && rm -rf %{_sysconfdir}/%{name}/%{name}.rules %{_sysconfdir}/%{name}/rules.d/* || : \
+
+
 %pre
 getent passwd %{name} >/dev/null || useradd -r -M -d %{_localstatedir}/lib/%{name} -s /sbin/nologin -c "Application Whitelisting Daemon" %{name}
+if [ $1 -eq 2 ]; then
+# detect changed default rules in case of upgrade
+%manage_default_rules
+fi
 
 %post
 # if no pre-existing rule file
@@ -134,29 +187,27 @@ if [ ! -e %{_sysconfdir}/%{name}/%{name}.rules ] ; then
  # Only if no pre-existing component rules
  if [ "$files" -eq 0 ] ; then
   ## Install the known libs policy
-  cp %{_datadir}/%{name}/sample-rules/10-languages.rules  %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/20-patterns.rules %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/30-dracut.rules %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/30-updaters.rules  %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/40-bad-elf.rules  %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/41-shared-obj.rules  %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/42-trusted-elf.rules  %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/70-trusted-lang.rules  %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/72-shell.rules  %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/90-deny-execute.rules %{_sysconfdir}/%{name}/rules.d/
-  cp %{_datadir}/%{name}/sample-rules/95-allow-open.rules  %{_sysconfdir}/%{name}/rules.d/
+  for rulesfile in `cat %{_datadir}/%{name}/default-ruleset.known-libs`; do
+    cp %{_datadir}/%{name}/sample-rules/$rulesfile  %{_sysconfdir}/%{name}/rules.d/
+  done
   chgrp %{name} %{_sysconfdir}/%{name}/rules.d/*
   if [ -x /usr/sbin/restorecon ] ; then
    # restore correct label
    /usr/sbin/restorecon -F %{_sysconfdir}/%{name}/rules.d/*
   fi
-  fagenrules --load
+  fagenrules >/dev/null
  fi
 fi
 %systemd_post %{name}.service
 
 %preun
 %systemd_preun %{name}.service
+if [ $1 -eq 0 ]; then
+# detect changed default rules in case of uninstall
+%manage_default_rules
+else
+  [ -e %{_sysconfdir}/%{name}/%{name}.rules ] && rm -rf %{_sysconfdir}/%{name}/rules.d/* || :
+fi
 
 %postun
 %systemd_postun_with_restart %{name}.service
@@ -167,13 +218,14 @@ fi
 %license COPYING
 %attr(755,root,%{name}) %dir %{_datadir}/%{name}
 %attr(755,root,%{name}) %dir %{_datadir}/%{name}/sample-rules
+%attr(644,root,%{name}) %{_datadir}/%{name}/default-ruleset.known-libs
 %attr(644,root,%{name}) %{_datadir}/%{name}/sample-rules/*
 %attr(644,root,%{name}) %{_datadir}/%{name}/fapolicyd-magic.mgc
 %attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}
 %attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}/trust.d
 %attr(750,root,%{name}) %dir %{_sysconfdir}/%{name}/rules.d
-%ghost %{_sysconfdir}/%{name}/rules.d/*
-%ghost %{_sysconfdir}/%{name}/%{name}.rules
+%ghost %verify(not md5 size mtime) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/rules.d/*
+%ghost %verify(not md5 size mtime) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.rules
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.conf
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.trust
 %ghost %attr(644,root,%{name}) %{_sysconfdir}/%{name}/compiled.rules
@@ -210,12 +262,38 @@ fi
 %posttrans selinux
 %selinux_relabel_post -s %{selinuxtype}
 
-%files dnf-plugin
-%{python3_sitelib}/dnf-plugins/%{name}-dnf-plugin.py
-%{python3_sitelib}/dnf-plugins/__pycache__/%{name}-dnf-plugin.*.pyc
-
-
 %changelog
+* Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-102
+RHEL 9.1.0 ERRATUM
+- rebase fapolicyd to the latest stable vesion
+Resolves: rhbz#2100041
+- fapolicyd gets way too easily killed by OOM killer
+Resolves: rhbz#2097385
+- fapolicyd does not correctly handle SIGHUP
+Resolves: rhbz#2070655
+- Introduce ppid rule attribute
+Resolves: rhbz#2102558
+- fapolicyd often breaks package updates
+Resolves: rhbz#2111244
+- drop libgcrypt in favour of openssl
+Resolves: rhbz#2111938
+- Remove dnf plugin
+Resolves: rhbz#2113959
+- fapolicyd.rules doesn't advertise that using a username/groupname instead of uid/gid also works
+Resolves: rhbz#2115849
+
+* Thu Jun 16 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-104
+RHEL 9.1.0 ERRATUM
+- CVE-2022-1117 fapolicyd: fapolicyd wrongly prepares ld.so path
+Resolves: rhbz#2069123
+- Faulty handling of static applications
+Resolves: rhbz#2096457
+
+* Sun Apr 3 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-101
+RHEL 9.1.0 ERRATUM
+- fapolicyd denies access to /usr/lib64/ld-2.28.so
+Resolves: rhbz#2067493
+
 * Wed Feb 16 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-100
 RHEL 9.0.0 ERRATUM
 - rebase to 1.1

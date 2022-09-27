@@ -1,6 +1,6 @@
-diff --color -ru a/fapolicyd-selinux-0.4/fapolicyd.if b/fapolicyd-selinux-0.4/fapolicyd.if
---- a/fapolicyd-selinux-0.4/fapolicyd.if	2021-03-23 10:21:31.000000000 +0100
-+++ b/fapolicyd-selinux-0.4/fapolicyd.if	2021-12-14 13:35:17.842430123 +0100
+diff -up ./fapolicyd-selinux-0.4/fapolicyd.if.selinux ./fapolicyd-selinux-0.4/fapolicyd.if
+--- ./fapolicyd-selinux-0.4/fapolicyd.if.selinux	2021-03-23 10:21:31.000000000 +0100
++++ ./fapolicyd-selinux-0.4/fapolicyd.if	2022-06-30 10:52:05.112355159 +0200
 @@ -2,6 +2,122 @@
  
  ########################################
@@ -124,9 +124,9 @@ diff --color -ru a/fapolicyd-selinux-0.4/fapolicyd.if b/fapolicyd-selinux-0.4/fa
  ##	Execute fapolicyd_exec_t in the fapolicyd domain.
  ## </summary>
  ## <param name="domain">
-diff --color -ru a/fapolicyd-selinux-0.4/fapolicyd.te b/fapolicyd-selinux-0.4/fapolicyd.te
---- a/fapolicyd-selinux-0.4/fapolicyd.te	2021-03-23 10:21:31.000000000 +0100
-+++ b/fapolicyd-selinux-0.4/fapolicyd.te	2021-12-14 13:35:17.842430123 +0100
+diff -up ./fapolicyd-selinux-0.4/fapolicyd.te.selinux ./fapolicyd-selinux-0.4/fapolicyd.te
+--- ./fapolicyd-selinux-0.4/fapolicyd.te.selinux	2021-03-23 10:21:31.000000000 +0100
++++ ./fapolicyd-selinux-0.4/fapolicyd.te	2022-06-30 10:53:01.693055971 +0200
 @@ -1,5 +1,6 @@
  policy_module(fapolicyd, 1.0.0)
  
@@ -134,7 +134,7 @@ diff --color -ru a/fapolicyd-selinux-0.4/fapolicyd.te b/fapolicyd-selinux-0.4/fa
  ########################################
  #
  # Declarations
-@@ -36,6 +37,12 @@
+@@ -36,6 +37,12 @@ allow fapolicyd_t self:process { setcap
  allow fapolicyd_t self:unix_stream_socket create_stream_socket_perms;
  allow fapolicyd_t self:unix_dgram_socket create_socket_perms;
  
@@ -147,9 +147,12 @@ diff --color -ru a/fapolicyd-selinux-0.4/fapolicyd.te b/fapolicyd-selinux-0.4/fa
  manage_files_pattern(fapolicyd_t, fapolicyd_log_t, fapolicyd_log_t)
  logging_log_filetrans(fapolicyd_t, fapolicyd_log_t, file)
  
-@@ -63,14 +70,20 @@
+@@ -61,16 +68,22 @@ corecmd_exec_bin(fapolicyd_t)
  
- files_mmap_usr_files(fapolicyd_t)
+ domain_read_all_domains_state(fapolicyd_t)
+ 
+-files_mmap_usr_files(fapolicyd_t)
++files_mmap_all_files(fapolicyd_t)
  files_read_all_files(fapolicyd_t)
 +files_watch_mount_boot_dirs(fapolicyd_t)
 +files_watch_with_perm_boot_dirs(fapolicyd_t)
