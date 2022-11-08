@@ -2,11 +2,10 @@
 %global moduletype contrib
 %define semodule_version 0.4
 
-
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 1.1
-Release: 6%{?dist}.1
+Version: 1.1.3
+Release: 8%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -14,7 +13,7 @@ Source1: https://github.com/linux-application-whitelisting/%{name}-selinux/relea
 BuildRequires: gcc
 BuildRequires: kernel-headers
 BuildRequires: autoconf automake make gcc libtool
-BuildRequires: systemd-devel libgcrypt-devel rpm-devel file-devel file
+BuildRequires: systemd-devel openssl-devel rpm-devel file-devel file
 BuildRequires: libcap-ng-devel libseccomp-devel lmdb-devel
 BuildRequires: python3-devel
 BuildRequires: python2-devel
@@ -32,12 +31,14 @@ Requires(postun): systemd-units
 # the fapolicyd package because it provides safe upgrade path
 Patch1: fapolicyd-dnf-plugin.patch
 Patch2: fapolicyd-selinux.patch
-Patch3: fapolicyd-reorder-rules.patch
-Patch4: fagenrules-group.patch
-# 2069120 - CVE-2022-1117 fapolicyd: fapolicyd wrongly prepares ld.so path [rhel-8.6.0]
-Patch5: fapolicyd-1.1.1-ld_so.patch
-# 2084548 - Faulty handling of static applications [rhel-8.6.0.z]
-Patch6: fapolicyd-1.1.1-static.patch
+Patch3: fagenrules-group.patch
+
+Patch4: fapolicyd-fgets-update-thread.patch
+Patch5: fapolicyd-openssl.patch
+Patch6: fapolicyd-user-group-doc.patch
+Patch7: fapolicyd-cli-segfault.patch
+Patch8: fapolicyd-sighup.patch
+Patch9: fapolicyd-readme.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -66,10 +67,13 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 
 %patch1 -p1 -b .plugin
 %patch2 -p1 -b .selinux
-%patch3 -p1 -b .rules
-%patch4 -p1 -b .group
-%patch5 -p1 -b .ld_so
-%patch6 -p1 -b .static
+%patch3 -p1 -b .group
+%patch4 -p1 -b .update-thread
+%patch5 -p1 -b .openssl
+%patch6 -p1 -b .user-group
+%patch7 -p1 -b .segfault
+%patch8 -p1 -b .sighup
+%patch9 -p1 -b .readme
 
 # generate rules for python
 sed -i "s|%python2_path%|`readlink -f %{__python2}`|g" rules.d/*.rules
@@ -100,7 +104,7 @@ popd
 %check
 make check
 
-# selinux
+# Selinux
 %pre selinux
 %selinux_relabel_pre -s %{selinuxtype}
 
@@ -188,7 +192,7 @@ if [ ! -e %{_sysconfdir}/%{name}/%{name}.rules ] ; then
    # restore correct label
    /usr/sbin/restorecon -F %{_sysconfdir}/%{name}/rules.d/*
   fi
-  fagenrules > /dev/null 2>&1
+  fagenrules >/dev/null
  fi
 fi
 %systemd_post %{name}.service
@@ -258,20 +262,30 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Thu May 12 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-6.1
-RHEL 8.6.Z ERRATUM
+* Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-8
+RHEL 8.7.0 ERRATUM
+- rebase fapolicyd to the latest stable vesion
+Resolves: rhbz#2100087
+- fapolicyd does not correctly handle SIGHUP
+Resolves: rhbz#2070639
+- fapolicyd often breaks package updates
+Resolves: rhbz#2111243
+- drop libgcrypt in favour of openssl
+Resolves: rhbz#2111935
+- fapolicyd.rules doesn't advertise that using a username/groupname instead of uid/gid also works
+Resolves: rhbz#2103914
+- fapolicyd gets way too easily killed by OOM killer
+Resolves: rhbz#2100089
+- compiled.rules file ownership and mode
+Resolves: rhbz#2066653
 - Faulty handling of static applications
-Resolves: rhbz#2084548
-
-* Wed Apr 06 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-6
-RHEL 8.6.0 ERRATUM
-- CVE-2022-1117 fapolicyd: fapolicyd wrongly prepares ld.so path
-Resolves: rhbz#2069120
-
-* Sat Apr 02 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-4
-RHEL 8.6.0 ERRATUM
-- fapolicyd denies access to /usr/lib64/ld-2.28.so
-Resolves: rhbz#2066300
+Resolves: rhbz#2084497
+- Introduce ppid rule attribute
+Resolves: rhbz#2102563
+- CVE-2022-1117 fapolicyd: fapolicyd wrongly prepares ld.so path [rhel-8.7.0]
+Resolves: rhbz#2069121
+- Fapolicyd denies access to /usr/lib64/ld-2.28.so [rhel-8.7.0]
+Resolves: rhbz#2068105
 
 * Wed Feb 16 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-1
 RHEL 8.6.0 ERRATUM

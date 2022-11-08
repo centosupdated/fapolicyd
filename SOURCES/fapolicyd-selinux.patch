@@ -1,9 +1,12 @@
-diff --color -ru a/fapolicyd-selinux-0.4/fapolicyd.te b/fapolicyd-selinux-0.4/fapolicyd.te
---- a/fapolicyd-selinux-0.4/fapolicyd.te	2021-03-23 10:21:31.000000000 +0100
-+++ b/fapolicyd-selinux-0.4/fapolicyd.te	2021-11-19 10:24:20.000002248 +0100
-@@ -63,23 +63,13 @@
+diff -up ./fapolicyd-selinux-0.4/fapolicyd.te.selinux ./fapolicyd-selinux-0.4/fapolicyd.te
+--- ./fapolicyd-selinux-0.4/fapolicyd.te.selinux	2021-03-23 10:21:31.000000000 +0100
++++ ./fapolicyd-selinux-0.4/fapolicyd.te	2022-06-29 12:06:57.958124735 +0200
+@@ -61,25 +61,15 @@ corecmd_exec_bin(fapolicyd_t)
  
- files_mmap_usr_files(fapolicyd_t)
+ domain_read_all_domains_state(fapolicyd_t)
+ 
+-files_mmap_usr_files(fapolicyd_t)
++files_mmap_all_files(fapolicyd_t)
  files_read_all_files(fapolicyd_t)
 -files_watch_mount_generic_tmp_dirs(fapolicyd_t)
 -files_watch_with_perm_generic_tmp_dirs(fapolicyd_t)
