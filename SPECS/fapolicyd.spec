@@ -4,8 +4,8 @@
 
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
-Version: 1.1
-Release: 103%{?dist}.1
+Version: 1.1.3
+Release: 102%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -15,7 +15,7 @@ Source2: https://github.com/troydhanson/uthash/archive/refs/tags/v2.3.0.tar.gz#/
 BuildRequires: gcc
 BuildRequires: kernel-headers
 BuildRequires: autoconf automake make gcc libtool
-BuildRequires: systemd-devel libgcrypt-devel rpm-devel file-devel file
+BuildRequires: systemd-devel openssl-devel rpm-devel file-devel file
 BuildRequires: libcap-ng-devel libseccomp-devel lmdb-devel
 BuildRequires: python3-devel
 
@@ -32,12 +32,13 @@ Requires(postun): systemd-units
 
 Patch1: fapolicyd-uthash-bundle.patch
 Patch2: fapolicyd-selinux.patch
-Patch3: fapolicyd-reorder-rules.patch
-Patch4: fagenrules-group.patch
-# 2069120 - CVE-2022-1117 fapolicyd: fapolicyd wrongly prepares ld.so path [rhel-8.6.0]
-Patch5: fapolicyd-1.1.1-ld_so.patch
-# 2097734 - Faulty handling of static applications [rhel-9.0.0.z]
-Patch6: fapolicyd-1.1.1-static.patch
+Patch3: fagenrules-group.patch
+Patch4: fapolicyd-fgets-update-thread.patch
+Patch5: fapolicyd-openssl.patch
+Patch6: fapolicyd-user-group-doc.patch
+Patch7: fapolicyd-cli-segfault.patch
+Patch8: fapolicyd-sighup.patch
+Patch9: fapolicyd-readme.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -57,19 +58,6 @@ BuildArch: noarch
 %description    selinux
 The %{name}-selinux package contains selinux policy for the %{name} daemon.
 
-%package        dnf-plugin
-Summary:        Fapolicyd dnf plugin
-Group:          Applications/System
-Requires:       %{name} = %{version}-%{release}
-BuildArch:      noarch
-Provides:       %{name}-plugin
-
-%description    dnf-plugin
-The %{name}-dnf-plugin notifies %{name} daemon about dnf update.
-The dnf plugin will be replaced with rpm plugin later.
-Don't use dnf and rpm plugin together.
-
-
 %prep
 
 %setup -q
@@ -84,10 +72,13 @@ Don't use dnf and rpm plugin together.
 %endif
 
 %patch2 -p1 -b .selinux
-%patch3 -p1 -b .reorder
-%patch4 -p1 -b .group
-%patch5 -p1 -b .ld_so
-%patch6 -p1 -b .static
+%patch3 -p1 -b .group
+%patch4 -p1 -b .update-thread
+%patch5 -p1 -b .openssl
+%patch6 -p1 -b .user-group-doc
+%patch7 -p1 -b .cli-segfault
+%patch8 -p1 -b .sighup
+%patch9 -p1 -b .readme
 
 # generate rules for python
 sed -i "s|%python2_path%|`readlink -f %{__python2}`|g" rules.d/*.rules
@@ -124,8 +115,6 @@ make check
 
 %install
 %make_install
-mkdir -p %{buildroot}/%{python3_sitelib}/dnf-plugins/
-install -p -m 644 dnf/%{name}-dnf-plugin.py %{buildroot}/%{python3_sitelib}/dnf-plugins/
 install -p -m 644 -D init/%{name}-tmpfiles.conf %{buildroot}/%{_tmpfilesdir}/%{name}.conf
 mkdir -p %{buildroot}/%{_localstatedir}/lib/%{name}
 mkdir -p %{buildroot}/run/%{name}
@@ -206,7 +195,7 @@ if [ ! -e %{_sysconfdir}/%{name}/%{name}.rules ] ; then
    # restore correct label
    /usr/sbin/restorecon -F %{_sysconfdir}/%{name}/rules.d/*
   fi
-  fagenrules > /dev/null 2>&1
+  fagenrules >/dev/null
  fi
 fi
 %systemd_post %{name}.service
@@ -273,26 +262,37 @@ fi
 %posttrans selinux
 %selinux_relabel_post -s %{selinuxtype}
 
-%files dnf-plugin
-%{python3_sitelib}/dnf-plugins/%{name}-dnf-plugin.py
-%{python3_sitelib}/dnf-plugins/__pycache__/%{name}-dnf-plugin.*.pyc
-
-
 %changelog
-* Thu Jun 16 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-103-1
-RHEL 9.0.Z ERRATUM
-- Faulty handling of static applications
-Resolves: rhbz#2097734
+* Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-102
+RHEL 9.1.0 ERRATUM
+- rebase fapolicyd to the latest stable vesion
+Resolves: rhbz#2100041
+- fapolicyd gets way too easily killed by OOM killer
+Resolves: rhbz#2097385
+- fapolicyd does not correctly handle SIGHUP
+Resolves: rhbz#2070655
+- Introduce ppid rule attribute
+Resolves: rhbz#2102558
+- fapolicyd often breaks package updates
+Resolves: rhbz#2111244
+- drop libgcrypt in favour of openssl
+Resolves: rhbz#2111938
+- Remove dnf plugin
+Resolves: rhbz#2113959
+- fapolicyd.rules doesn't advertise that using a username/groupname instead of uid/gid also works
+Resolves: rhbz#2115849
 
-* Wed Apr 06 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-103
-RHEL 9.0.0 ERRATUM
+* Thu Jun 16 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-104
+RHEL 9.1.0 ERRATUM
 - CVE-2022-1117 fapolicyd: fapolicyd wrongly prepares ld.so path
-Resolves: rhbz#2069122
+Resolves: rhbz#2069123
+- Faulty handling of static applications
+Resolves: rhbz#2096457
 
 * Sun Apr 3 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-101
-RHEL 9.0.0 ERRATUM
+RHEL 9.1.0 ERRATUM
 - fapolicyd denies access to /usr/lib64/ld-2.28.so
-Resolves: rhbz#2066904
+Resolves: rhbz#2067493
 
 * Wed Feb 16 2022 Radovan Sroka <rsroka@redhat.com> - 1.1-100
 RHEL 9.0.0 ERRATUM
