@@ -5,7 +5,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.1.3
-Release: 8%{?dist}
+Release: 8%{?dist}.1
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -39,6 +39,9 @@ Patch6: fapolicyd-user-group-doc.patch
 Patch7: fapolicyd-cli-segfault.patch
 Patch8: fapolicyd-sighup.patch
 Patch9: fapolicyd-readme.patch
+
+# 2137251 - statically linked app can execute untrusted app [rhel-8.7.0.z]
+Patch10: fapolicyd-static-app.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -74,6 +77,8 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %patch7 -p1 -b .segfault
 %patch8 -p1 -b .sighup
 %patch9 -p1 -b .readme
+
+%patch10 -p1 -b .static
 
 # generate rules for python
 sed -i "s|%python2_path%|`readlink -f %{__python2}`|g" rules.d/*.rules
@@ -262,6 +267,11 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
+* Wed Oct 26 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-8.1
+RHEL 8.7.0.Z ERRATUM
+- statically linked app can execute untrusted app
+Resolves: rhbz#2137251
+
 * Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-8
 RHEL 8.7.0 ERRATUM
 - rebase fapolicyd to the latest stable vesion
