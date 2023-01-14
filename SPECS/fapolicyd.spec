@@ -5,7 +5,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.1.3
-Release: 8%{?dist}.1
+Release: 10%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -40,8 +40,9 @@ Patch7: fapolicyd-cli-segfault.patch
 Patch8: fapolicyd-sighup.patch
 Patch9: fapolicyd-readme.patch
 
-# 2137251 - statically linked app can execute untrusted app [rhel-8.7.0.z]
-Patch10: fapolicyd-static-app.patch
+Patch10: fapolicyd-falcon-sensor.patch
+Patch11: fapolicyd-exclude-list.patch
+Patch12: fapolicyd-already-started.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -78,7 +79,9 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %patch8 -p1 -b .sighup
 %patch9 -p1 -b .readme
 
-%patch10 -p1 -b .static
+%patch10 -p1 -b .event
+%patch11 -p1 -b .exclude
+%patch12 -p1 -b .already-started
 
 # generate rules for python
 sed -i "s|%python2_path%|`readlink -f %{__python2}`|g" rules.d/*.rules
@@ -230,6 +233,7 @@ fi
 %ghost %verify(not md5 size mtime) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.rules
 %ghost %verify(not md5 size mtime) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/compiled.rules
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.conf
+%config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/rpm-filter.conf
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.trust
 %attr(644,root,root) %{_unitdir}/%{name}.service
 %attr(644,root,root) %{_tmpfilesdir}/%{name}.conf
@@ -267,10 +271,14 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Wed Oct 26 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-8.1
-RHEL 8.7.0.Z ERRATUM
+* Thu Jan 12 2023 Radovan Sroka <rsroka@redhat.com> - 1.1.3-9
+RHEL 8.8.0 ERRATUM
 - statically linked app can execute untrusted app
-Resolves: rhbz#2137251
+Resolves: rhbz#2088349
+- Starting manually fapolicyd while the service is already running breaks the system
+Resolves: rhbz#2103352
+- Cannot execute /usr/libexec/grepconf.sh when falcon-sensor is enabled
+Resolves: rhbz#2087040
 
 * Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-8
 RHEL 8.7.0 ERRATUM
