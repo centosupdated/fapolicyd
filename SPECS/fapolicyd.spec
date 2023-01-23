@@ -5,7 +5,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.1.3
-Release: 102%{?dist}
+Release: 102%{?dist}.7
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -31,7 +31,7 @@ Requires(preun): systemd-units
 Requires(postun): systemd-units
 
 Patch1: fapolicyd-uthash-bundle.patch
-Patch2: fapolicyd-selinux.patch
+Patch2: fapolicyd-selinux-1.patch
 Patch3: fagenrules-group.patch
 Patch4: fapolicyd-fgets-update-thread.patch
 Patch5: fapolicyd-openssl.patch
@@ -39,6 +39,17 @@ Patch6: fapolicyd-user-group-doc.patch
 Patch7: fapolicyd-cli-segfault.patch
 Patch8: fapolicyd-sighup.patch
 Patch9: fapolicyd-readme.patch
+
+# 2137254 - statically linked app can execute untrusted app [rhel-9.1.0.z]
+Patch10: fapolicyd-static-app.patch
+# 2137263 - fapolicyd ineffective with systemd DynamicUser=yes [rhel-9.1.0.z]
+Patch11: fapolicyd-markfs-1.patch
+Patch12: fapolicyd-markfs-2.patch
+Patch13: fapolicyd-markfs-3.patch
+Patch14: fapolicyd-markfs-4.patch
+
+Patch15: fapolicyd-selinux-2.patch
+
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -71,7 +82,7 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %patch1 -p1 -b .uthash
 %endif
 
-%patch2 -p1 -b .selinux
+%patch2 -p1 -b .selinux1
 %patch3 -p1 -b .group
 %patch4 -p1 -b .update-thread
 %patch5 -p1 -b .openssl
@@ -79,6 +90,14 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %patch7 -p1 -b .cli-segfault
 %patch8 -p1 -b .sighup
 %patch9 -p1 -b .readme
+
+%patch10 -p1 -b .static
+%patch11 -p1 -b .markfs1
+%patch12 -p1 -b .markfs2
+%patch13 -p1 -b .markfs3
+%patch14 -p1 -b .markfs4
+
+%patch15 -p1 -b .selinux2
 
 # generate rules for python
 sed -i "s|%python2_path%|`readlink -f %{__python2}`|g" rules.d/*.rules
@@ -263,6 +282,13 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
+* Tue Oct 25 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-102.7
+RHEL 9.1.0.Z ERRATUM
+- statically linked app can execute untrusted app
+Resolves: rhbz#2137254
+- fapolicyd ineffective with systemd DynamicUser=yes
+Resolves: rhbz#2137263
+
 * Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-102
 RHEL 9.1.0 ERRATUM
 - rebase fapolicyd to the latest stable vesion
