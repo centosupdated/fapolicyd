@@ -5,7 +5,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.1.3
-Release: 10%{?dist}
+Release: 12%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -271,7 +271,7 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Thu Jan 12 2023 Radovan Sroka <rsroka@redhat.com> - 1.1.3-9
+* Mon Jan 30 2023 Radovan Sroka <rsroka@redhat.com> - 1.1.3-12
 RHEL 8.8.0 ERRATUM
 - statically linked app can execute untrusted app
 Resolves: rhbz#2088349
@@ -279,6 +279,8 @@ Resolves: rhbz#2088349
 Resolves: rhbz#2103352
 - Cannot execute /usr/libexec/grepconf.sh when falcon-sensor is enabled
 Resolves: rhbz#2087040
+- fapolicyd: Introduce filtering of rpmdb
+Resolves: rhbz#2165645
 
 * Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-8
 RHEL 8.7.0 ERRATUM
