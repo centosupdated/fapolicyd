@@ -5,7 +5,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.1.3
-Release: 102%{?dist}
+Release: 104%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -31,7 +31,7 @@ Requires(preun): systemd-units
 Requires(postun): systemd-units
 
 Patch1: fapolicyd-uthash-bundle.patch
-Patch2: fapolicyd-selinux.patch
+Patch2: fapolicyd-selinux-1.patch
 Patch3: fagenrules-group.patch
 Patch4: fapolicyd-fgets-update-thread.patch
 Patch5: fapolicyd-openssl.patch
@@ -39,6 +39,18 @@ Patch6: fapolicyd-user-group-doc.patch
 Patch7: fapolicyd-cli-segfault.patch
 Patch8: fapolicyd-sighup.patch
 Patch9: fapolicyd-readme.patch
+
+Patch10: fapolicyd-static-app.patch
+Patch11: fapolicyd-markfs-1.patch
+Patch12: fapolicyd-markfs-2.patch
+Patch13: fapolicyd-markfs-3.patch
+Patch14: fapolicyd-markfs-4.patch
+
+Patch15: fapolicyd-selinux-2.patch
+
+Patch16: fapolicyd-falcon-sensor.patch
+Patch17: fapolicyd-exclude-list.patch
+Patch18: fapolicyd-already-started.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -71,7 +83,7 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %patch1 -p1 -b .uthash
 %endif
 
-%patch2 -p1 -b .selinux
+%patch2 -p1 -b .selinux1
 %patch3 -p1 -b .group
 %patch4 -p1 -b .update-thread
 %patch5 -p1 -b .openssl
@@ -79,6 +91,18 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %patch7 -p1 -b .cli-segfault
 %patch8 -p1 -b .sighup
 %patch9 -p1 -b .readme
+
+%patch10 -p1 -b .static
+%patch11 -p1 -b .markfs1
+%patch12 -p1 -b .markfs2
+%patch13 -p1 -b .markfs3
+%patch14 -p1 -b .markfs4
+
+%patch15 -p1 -b .selinux2
+
+%patch16 -p1 -b .event
+%patch17 -p1 -b .exclude
+%patch18 -p1 -b .already-started
 
 # generate rules for python
 sed -i "s|%python2_path%|`readlink -f %{__python2}`|g" rules.d/*.rules
@@ -227,6 +251,7 @@ fi
 %ghost %verify(not md5 size mtime) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/rules.d/*
 %ghost %verify(not md5 size mtime) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.rules
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.conf
+%config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/rpm-filter.conf
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.trust
 %ghost %attr(644,root,%{name}) %{_sysconfdir}/%{name}/compiled.rules
 %attr(644,root,root) %{_unitdir}/%{name}.service
@@ -263,6 +288,19 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
+* Mon Jan 30 2023 Radovan Sroka <rsroka@redhat.com> - 1.1.3-104
+RHEL 9.2.0 ERRATUM
+- statically linked app can execute untrusted app
+Resolves: rhbz#2097077
+- fapolicyd ineffective with systemd DynamicUser=yes
+Resolves: rhbz#2136802
+- Starting manually fapolicyd while the service is already running breaks the system
+Resolves: rhbz#2160517
+- Cannot execute /usr/libexec/grepconf.sh when falcon-sensor is enabled
+Resolves: rhbz#2160518
+- fapolicyd: Introduce filtering of rpmdb
+Resolves: RHEL-192
+
 * Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-102
 RHEL 9.1.0 ERRATUM
 - rebase fapolicyd to the latest stable vesion
