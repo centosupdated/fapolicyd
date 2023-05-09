@@ -5,7 +5,7 @@
 Summary: Application Whitelisting Daemon
 Name: fapolicyd
 Version: 1.1.3
-Release: 102%{?dist}.7
+Release: 104%{?dist}
 License: GPLv3+
 URL: http://people.redhat.com/sgrubb/fapolicyd
 Source0: https://people.redhat.com/sgrubb/fapolicyd/%{name}-%{version}.tar.gz
@@ -40,9 +40,7 @@ Patch7: fapolicyd-cli-segfault.patch
 Patch8: fapolicyd-sighup.patch
 Patch9: fapolicyd-readme.patch
 
-# 2137254 - statically linked app can execute untrusted app [rhel-9.1.0.z]
 Patch10: fapolicyd-static-app.patch
-# 2137263 - fapolicyd ineffective with systemd DynamicUser=yes [rhel-9.1.0.z]
 Patch11: fapolicyd-markfs-1.patch
 Patch12: fapolicyd-markfs-2.patch
 Patch13: fapolicyd-markfs-3.patch
@@ -50,6 +48,9 @@ Patch14: fapolicyd-markfs-4.patch
 
 Patch15: fapolicyd-selinux-2.patch
 
+Patch16: fapolicyd-falcon-sensor.patch
+Patch17: fapolicyd-exclude-list.patch
+Patch18: fapolicyd-already-started.patch
 
 %description
 Fapolicyd (File Access Policy Daemon) implements application whitelisting
@@ -98,6 +99,10 @@ The %{name}-selinux package contains selinux policy for the %{name} daemon.
 %patch14 -p1 -b .markfs4
 
 %patch15 -p1 -b .selinux2
+
+%patch16 -p1 -b .event
+%patch17 -p1 -b .exclude
+%patch18 -p1 -b .already-started
 
 # generate rules for python
 sed -i "s|%python2_path%|`readlink -f %{__python2}`|g" rules.d/*.rules
@@ -246,6 +251,7 @@ fi
 %ghost %verify(not md5 size mtime) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/rules.d/*
 %ghost %verify(not md5 size mtime) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.rules
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.conf
+%config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/rpm-filter.conf
 %config(noreplace) %attr(644,root,%{name}) %{_sysconfdir}/%{name}/%{name}.trust
 %ghost %attr(644,root,%{name}) %{_sysconfdir}/%{name}/compiled.rules
 %attr(644,root,root) %{_unitdir}/%{name}.service
@@ -282,12 +288,18 @@ fi
 %selinux_relabel_post -s %{selinuxtype}
 
 %changelog
-* Tue Oct 25 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-102.7
-RHEL 9.1.0.Z ERRATUM
+* Mon Jan 30 2023 Radovan Sroka <rsroka@redhat.com> - 1.1.3-104
+RHEL 9.2.0 ERRATUM
 - statically linked app can execute untrusted app
-Resolves: rhbz#2137254
+Resolves: rhbz#2097077
 - fapolicyd ineffective with systemd DynamicUser=yes
-Resolves: rhbz#2137263
+Resolves: rhbz#2136802
+- Starting manually fapolicyd while the service is already running breaks the system
+Resolves: rhbz#2160517
+- Cannot execute /usr/libexec/grepconf.sh when falcon-sensor is enabled
+Resolves: rhbz#2160518
+- fapolicyd: Introduce filtering of rpmdb
+Resolves: RHEL-192
 
 * Fri Aug 05 2022 Radovan Sroka <rsroka@redhat.com> - 1.1.3-102
 RHEL 9.1.0 ERRATUM
